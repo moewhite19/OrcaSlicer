@@ -84,6 +84,42 @@ foreach(_file IN LISTS _expected)
     configure_file("${SUB}/${_file}" "${DST}/${_file}" COPYONLY)
 endforeach()
 
+# ---------------------------------------------------------------------------
+# Local OrcaSlicer overrides applied on top of the mirrored upstream profiles.
+# The Profiles submodule is kept clean at its upstream revision (no local
+# commits to push); the customizations live in this repository and are merged
+# semantically into the generated resources/profiles on every sync. The edits
+# below are idempotent.
+# ---------------------------------------------------------------------------
+# (1) Disable the bed-plate detection in the Snapmaker U1 start G-code.
+foreach(_nozzle IN ITEMS 0.2 0.4 0.6 0.8)
+    set(_nozzle_file "${DST}/Snapmaker/machine/Snapmaker U1 (${_nozzle} nozzle).json")
+    if(EXISTS "${_nozzle_file}")
+        file(READ "${_nozzle_file}" _contents)
+        string(FIND "${_contents}" ";DETECT_BED_PLATE" _already_disabled)
+        if(_already_disabled EQUAL -1)
+            string(FIND "${_contents}" "DETECT_BED_PLATE" _found)
+            if(NOT _found EQUAL -1)
+                string(REPLACE "DETECT_BED_PLATE" ";DETECT_BED_PLATE" _contents "${_contents}")
+                file(WRITE "${_nozzle_file}" "${_contents}")
+            endif()
+        endif()
+    endif()
+endforeach()
+
+# (2) Enable multiple bed types on the Snapmaker U1 machine profile.
+set(_fdm_u1_file "${DST}/Snapmaker/machine/fdm_U1.json")
+if(EXISTS "${_fdm_u1_file}")
+    file(READ "${_fdm_u1_file}" _contents)
+    string(FIND "${_contents}" "\"support_multi_bed_types\"" _has_multi_bed)
+    if(_has_multi_bed EQUAL -1)
+        string(REPLACE "\"single_extruder_multi_material\": \"0\","
+                       "\"single_extruder_multi_material\": \"0\",\r\n    \"support_multi_bed_types\": \"1\","
+                       _contents "${_contents}")
+        file(WRITE "${_fdm_u1_file}" "${_contents}")
+    endif()
+endif()
+
 # Report and record the revision only when it changes.
 profiles_git(revision _sha -C "${SUB}" rev-parse HEAD)
 set(_previous "")
